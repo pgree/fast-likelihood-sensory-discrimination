@@ -2,8 +2,8 @@
 
 Code and data that implement the algorithms and reproduce the figures in
 
-> P. Greengard, D. H. Brainard, F. Hong, A. Williams. Fast likelihood
-> evaluation for multivariate sensory discrimination models. arXiv:XXXX.XXXXX, 2026.
+> P. Greengard, F. Hong, D. H. Brainard, A. Williams. Fast likelihood
+> evaluation for multivariate sensory discrimination models. arXiv:2611.28865, 2026.
 
 To use the algorithms, start from `example.py`, a script that evaluates `p_tri`
 with the neural network and `p_duo` with the Chebyshev expansion for several
@@ -31,14 +31,23 @@ numpy 2.4, scipy 1.17, optax 0.2.6).
 | `wishart.py` | the covariance-field model of hong2026 and the two log posteriors of the MAP comparison, with `p_tri` from the network and by Monte Carlo (Figure 4) |
 | `reproduce.py` | prints every number in the paper beside the value computed here, and draws the three figures into `figures/` |
 | `weights/` | the two networks the paper reports: 369 parameters for d = 2, 401 for d = 3 |
-| `data/` | the frozen test and selection sets (4992 points each, labels at n = 1e7), the training sets (300000 points each at n = 1e5), and the cached fits of the MAP comparison |
+| `data/` | the frozen test and selection sets (4992 points each, labels at n = 1e7), the training sets (300000 points each at n = 1e5), the trials and the cached fits of the MAP comparison |
 | `supertests/` | supertests of the d = 2 network beyond the training region; `network.py` is the network in plain Python, written by `make_network.py` |
 
-The MAP comparison in `reproduce.py` uses the trials of hong2026, which are not
-included in this repository. To run it, pass them with `--trials PATH`, an npz with
-`y` (n,), the responses in {0, 1}; `xref` (n, 2), the stimulus shown twice; and
-`xprobe` (n, 2), the stimulus shown once. The cached runs use all n = 6000 trials of
-the d = 2 experiment. Without `--trials` the section is skipped.
+The MAP comparison in `reproduce.py` uses the trials of participant CH (sub1) of
+hong2026, from the dataset of Hong (2025), <https://osf.io/k27js>, licensed
+CC BY 4.0 (<https://creativecommons.org/licenses/by/4.0/>). `data/hong2026_CH_trials.npz`
+holds the n = 6000 trials of the cached runs, a bootstrap resample of CH's 6000
+AEPsych trials: 900 drawn with replacement from the first 900 (Sobol-sampled) and
+5100 from the remaining 5100 (adaptively selected), by `bootstrap_AEPsych_data` in
+`ellipsoids/analysis/utils_load.py` of <https://github.com/fh862/ellipsoids_public>
+with seed 0, in the order of the cached runs. Trial i is row `csv_row[i]` (0-based,
+header excluded) of `Organized data and model predictions/sub1/trial_data_pooled_by_type_sub1.csv`:
+`y` (n,), the response in {0, 1}; `xref` (n, 2), the stimulus shown twice; and
+`xprobe` (n, 2), the stimulus shown once (`x1` in the CSV). The CSV gives the stimuli
+to 8 decimals; the cached runs used the unrounded values, which differ by at most
+5e-9 and move the log posterior at theta* by 1.2e-5. To use other trials, set `TRIALS`
+in `reproduce.py` to an npz with the same `y`, `xref` and `xprobe`.
 
 `supertests/tail.py` is an example of supertests for Schematic's Super, which
 either proves that a property holds for every input or returns a counterexample.

@@ -1,5 +1,5 @@
-"""Reproduce the numbers and figures of "Fast likelihood evaluation for sensory
-discrimination models" from the contents of this directory.
+"""Reproduce the numbers and figures of "Fast likelihood evaluation for
+multivariate sensory discrimination models" from the contents of this directory.
 
 Each line prints the value the paper quotes beside the value computed here.
 The default run takes about five minutes:
@@ -11,26 +11,29 @@ The default run takes about five minutes:
              the Ennis-Johnson term count, timings; Figure 5 (Section 4)
   map        the MAP comparison on the trials of hong2026 (Figure 4): the
              fast-likelihood arm is refit here, the Monte Carlo arm is read
-             from the cached 44 minute run unless --map-mc.  The trials are
-             experimental data and are not included; pass them with
-             --trials PATH (an npz with y, xref, xprobe, see the README) or
-             the section is skipped
+             from the cached 44 minute run unless MAP_MC.  The trials, a
+             bootstrap resample of those of participant CH, are in
+             data/hong2026_CH_trials.npz (see the README)
 
-Flags for the long runs, off by default:
+The long runs are off by default; each is a constant at the end of this file,
+set to True to run it:
 
-  --tail          remeasure 1 - h on the ray that sets R (Section 3.2); about a minute
-  --train         retrain the two networks, 15 min each; writes weights/retrained_*
-  --reduction     retrain the networks on the original arguments of Figure 3, 1-2 h
-  --map-mc        rerun the Monte Carlo arm of the MAP comparison, 44 min
-  --map-score     rescore the MAP end points by Monte Carlo at 1e5 samples per trial
-  --map-restarts  redo the search for theta*: 200 L-BFGS-B fits from prior draws, 3 min
+  TAIL          remeasure 1 - h on the ray that sets R (Section 3.2); about a minute
+  TRAIN         retrain the two networks, 15 min each; writes weights/retrained_*
+  REDUCTION     retrain the networks on the original arguments of Figure 3, 1-2 h
+  MAP_MC        rerun the Monte Carlo arm of the MAP comparison, 44 min
+  MAP_SCORE     rescore the MAP end points by Monte Carlo at 1e5 samples per trial
+  MAP_RESTARTS  redo the search for theta*: 200 L-BFGS-B fits from prior draws, 3 min
+
+SECTIONS there lists the sections of the default run, and TRIALS the trials
+of the MAP comparison.
 
 Timings are wall clock on one CPU and depend on the machine; the paper's are
 from an Apple M3 Max with JAX 0.10.0.
 
-Run from anywhere:  python reproduce.py [--only SECTION ...] [flags]
+Run from anywhere:  python reproduce.py
 """
-import argparse, json, os, sys, time
+import json, os, sys, time
 
 import numpy as np
 import jax
@@ -156,9 +159,9 @@ def raw_network(width, depth, d=2, net=None):
 
 def ladder_errors():
     """(parameters, rms on the selection set) of the networks on the original arguments,
-    recomputed by --reduction if that has been run, else from the paper's cache."""
+    recomputed by reduction() if that has been run, else from the paper's cache."""
     path = os.path.join(DATA, 'reduction_gain_2d_recomputed.npz')
-    src = 'recomputed by --reduction' if os.path.exists(path) else "the paper's cache"
+    src = 'recomputed by reduction()' if os.path.exists(path) else "the paper's cache"
     z = np.load(path if os.path.exists(path) else os.path.join(DATA, 'reduction_gain_2d.npz'))
     return {(w, dp): (int(z[f'raw_{w}x{dp}'][0]), float(z[f'raw_{w}x{dp}'][1])) for w, dp in LADDER}, src
 
@@ -419,7 +422,7 @@ def tail(d):
     k = int(np.flatnonzero(t < 1e-4)[0])      # R at 1e-4, interpolating linearly between grid radii
     R = RADII[k - 1] + (RADII[k] - RADII[k - 1]) * (t[k - 1] - 1e-4) / (t[k - 1] - t[k])
     line('R with 1 - h < 1e-4', '10.9' if d == 2 else '11.1', f'{R:.1f}')
-    line('1 - h at ||eta|| = 12', '< 2.2e-5', f'{t[RADII == 12.0][0]:.2e}', f'(sd {np.sqrt(t[RADII == 12.0][0] / 5e7):.1e})')
+    line('1 - h at ||eta|| = 12', '-', f'{t[RADII == 12.0][0]:.2e}', f'(sd {np.sqrt(t[RADII == 12.0][0] / 5e7):.1e})')
 
 
 # ----------------------------------------------------------------------
@@ -520,44 +523,40 @@ def reduction():
 
 
 # ----------------------------------------------------------------------
-SECTIONS = ['accuracy', 'timing', 'duotrio', 'map']
+SECTIONS = ['accuracy', 'timing', 'duotrio', 'map']    # the default run, about five minutes
+TRIALS = os.path.join(DATA, 'hong2026_CH_trials.npz')  # npz with y, xref, xprobe
+# the long runs, off by default (see the docstring)
+TAIL = False
+TRAIN = False
+REDUCTION = False
+MAP_MC = False
+MAP_SCORE = False
+MAP_RESTARTS = False
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('--only', nargs='*', choices=SECTIONS, default=SECTIONS,
-                    help='sections to run; --only alone runs none, for use with the flags')
-    for flag in ('tail', 'train', 'reduction', 'map-mc', 'map-score', 'map-restarts'):
-        ap.add_argument('--' + flag, action='store_true')
-    ap.add_argument('--trials', metavar='PATH', help='npz with y, xref, xprobe: the trials of the MAP comparison')
-    args = ap.parse_args()
-
-    if 'accuracy' in args.only:
+    if 'accuracy' in SECTIONS:
         print('\n=== accuracy of the networks (Section 3.2)')
         for d in (2, 3):
             accuracy(d)
-    if 'timing' in args.only:
+    if 'timing' in SECTIONS:
         print('\n=== evaluation time (Section 3.2, Figure 3)')
         timing()
-    if 'duotrio' in args.only:
+    if 'duotrio' in SECTIONS:
         print('\n=== duo-trio expansion (Section 4, Figure 5)')
         duotrio()
-    if 'map' in args.only or args.map_mc or args.map_score or args.map_restarts:
+    if 'map' in SECTIONS or MAP_MC or MAP_SCORE or MAP_RESTARTS:
         print('\n=== MAP comparison (Figure 4)')
-        if args.trials is None:
-            print('  skipped: the trials of hong2026 are not included; pass them with --trials PATH')
-        else:
-            map_comparison(load_trials(args.trials), rerun_mc=args.map_mc, rescore=args.map_score,
-                           restarts=args.map_restarts)
-    if args.tail:
+        map_comparison(load_trials(TRIALS), rerun_mc=MAP_MC, rescore=MAP_SCORE, restarts=MAP_RESTARTS)
+    if TAIL:
         print('\n=== the ray that sets R (Section 3.2)')
         for d in (2, 3):
             tail(d)
-    if args.train:
+    if TRAIN:
         print('\n=== retraining the networks')
         for d in (2, 3):
             train(d)
-    if args.reduction:
+    if REDUCTION:
         print('\n=== networks on the original arguments (Figure 3)')
         reduction()
 
